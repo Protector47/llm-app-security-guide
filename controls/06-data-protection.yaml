@@ -1,0 +1,103 @@
+domain: data-protection
+title: Sensitive data and system prompts
+guide: docs/06-data-protection.md
+controls:
+  - id: LLM-30
+    title: Assume the system prompt will leak and keep secrets and authorization logic out of it
+    severity: high
+    risk: >-
+      System prompts get extracted. Teams put API keys, internal hostnames, discount rules, and "never
+      reveal X" instructions in them and treat that as protection.
+    requirement: >-
+      The system prompt contains nothing you would mind publishing: no credentials, connection strings,
+      internal URLs that are not public, customer data, or access rules that are only enforced by the
+      prompt. Write each system prompt as if it were public and enforce rules in code.
+    verify:
+      - Run a secret scanner over prompt templates and the prompt registry. Expect zero findings.
+      - Review each "do not" instruction in the system prompt and confirm a code control enforces the same rule.
+    references:
+      - https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/
+      - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+
+  - id: LLM-31
+    title: Minimize personal and sensitive data sent to the model
+    severity: high
+    risk: >-
+      Prompts often include full customer records when the task needs one field. Everything in the prompt
+      is sent to the provider, may be logged, and can be echoed back to the wrong person.
+    requirement: >-
+      Send only the fields required for the task. Pseudonymize identifiers where the model does not need
+      the real value and re identify after the response. Block or redact payment card numbers, government
+      IDs, and credentials from prompts unless the feature is approved for them.
+    verify:
+      - Review prompt builders for each feature and list the data fields included. Each must be justified in the design doc.
+      - Unit test that the redaction helper removes card numbers and API keys from a prompt.
+    references:
+      - https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/
+      - https://doi.org/10.6028/NIST.AI.600-1
+
+  - id: LLM-32
+    title: Redact secrets and sensitive data before writing prompts and completions to logs
+    severity: high
+    risk: >-
+      Prompt and response logs become the largest unreviewed store of customer data and credentials in the
+      company, with weak access control and long retention.
+    requirement: >-
+      Apply redaction to prompts, completions, and tool arguments before they are written to logs or traces.
+      Store full transcripts only where needed, in a restricted store with its own retention and access
+      review. Application logs carry IDs and metadata, not full text.
+    verify:
+      - Search the last day of application logs for test card numbers and test API key formats. Expect zero hits.
+      - Confirm the transcript store has an access list and retention period documented.
+    references:
+      - https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/
+      - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+
+  - id: LLM-33
+    title: Review provider data handling terms and disable training on your data
+    severity: high
+    risk: >-
+      Default terms on some model APIs and consumer tiers allow retention or training on submitted data.
+      Teams wire in a provider during a prototype and never revisit it.
+    requirement: >-
+      For each model provider, record retention period, training use, data region, and subprocessors.
+      Use enterprise or API terms that exclude training, enable zero or minimal retention where available,
+      and get the provider approved by privacy and security before production data flows.
+    verify:
+      - Check the vendor register for each provider with retention, training, and region fields filled in.
+      - Confirm production API keys belong to the approved enterprise account, not a personal one.
+    references:
+      - https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/
+      - https://www.nist.gov/itl/ai-risk-management-framework
+
+  - id: LLM-34
+    title: Keep conversation history scoped to one user and one tenant
+    severity: critical
+    risk: >-
+      Caching or session bugs that mix up conversation history show one user another user's data. With
+      LLM apps this has happened through shared caches and misrouted streaming responses.
+    requirement: >-
+      Conversation IDs are unguessable and bound to the authenticated user server side. Every history load
+      checks ownership. Response caches are keyed by user and tenant, or disabled for personalized answers.
+    verify:
+      - Request another user's conversation ID with your session and confirm a 403 or 404.
+      - Review the cache key construction and confirm it includes user and tenant.
+    references:
+      - https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-35
+    title: Do not fine tune or embed sensitive data that the model could later reveal to other users
+    severity: high
+    risk: >-
+      Data in fine tuning sets can be memorized and reproduced for anyone who uses the model. There is no
+      per user access control inside model weights.
+    requirement: >-
+      Fine tuning data must be suitable for every user of the resulting model. Remove personal data and
+      secrets, or keep tenant specific knowledge in retrieval with ACLs (LLM-10) instead of weights.
+    verify:
+      - Confirm fine tuning datasets have a data review record and were scanned for secrets and personal data.
+      - Confirm models fine tuned on one tenant's data are only served to that tenant.
+    references:
+      - https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/
+      - https://genai.owasp.org/llmrisk/llm042025-data-and-model-poisoning/

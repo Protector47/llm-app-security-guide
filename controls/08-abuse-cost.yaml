@@ -1,0 +1,67 @@
+domain: abuse-cost
+title: Abuse and cost controls
+guide: docs/08-abuse-and-cost-controls.md
+controls:
+  - id: LLM-41
+    title: Rate limit model calls per user, per tenant, and per API key
+    severity: high
+    risk: >-
+      LLM endpoints are expensive per request. Without per identity limits, one script or stolen session
+      can run up a large bill or exhaust provider quota for every customer.
+    requirement: >-
+      Apply rate limits on requests and tokens per minute and per day at the user, tenant, and key level.
+      Unauthenticated endpoints get much stricter limits or none of the expensive features.
+    verify:
+      - Send requests above the per user limit in staging and confirm 429 responses.
+      - Confirm limits are configured per tenant and per key, not only globally.
+    references:
+      - https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-42
+    title: Set token budgets and maximum output length on every model call
+    severity: high
+    risk: >-
+      Calls without max_tokens can generate until the model limit. Agents that resend growing histories
+      multiply cost every turn.
+    requirement: >-
+      Set max output tokens per call, cap input context size, and truncate or summarize history past a
+      threshold. Track cost per tenant and enforce a monthly budget with alerts at 50, 80, and 100 percent.
+    verify:
+      - Grep model client calls for a max tokens parameter. Every call must set one.
+      - Confirm a budget alert exists per tenant.
+    references:
+      - https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/
+
+  - id: LLM-43
+    title: Protect provider API keys and alert on unusual spend
+    severity: high
+    risk: >-
+      Leaked model API keys are abused quickly for resale and bulk generation. Spend alerts are often the
+      first signal.
+    requirement: >-
+      Store provider keys in a secret manager, use separate keys per environment and service, restrict by
+      IP or project where the provider supports it, set hard spend limits at the provider, and alert on
+      spend anomalies within an hour.
+    verify:
+      - Confirm production and development use different provider keys.
+      - Confirm a provider side hard limit and an anomaly alert are configured.
+    references:
+      - https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/
+      - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+
+  - id: LLM-44
+    title: Limit file upload size, type, and extraction cost
+    severity: medium
+    risk: >-
+      Large PDFs, archives, and images drive extraction and token costs, and parser bugs in document
+      libraries are a classic attack surface.
+    requirement: >-
+      Enforce size and page limits, allow only needed file types verified by content, run extraction in an
+      isolated worker with time and memory limits, and reject archives or nested documents unless required.
+    verify:
+      - Upload a file over the limit and a file with a mismatched extension and confirm both are rejected.
+      - Confirm the extraction worker has CPU, memory, and time limits configured.
+    references:
+      - https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/
+      - https://owasp.org/www-project-application-security-verification-standard/

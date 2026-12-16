@@ -1,0 +1,110 @@
+domain: output-handling
+title: Output handling
+guide: docs/05-output-handling.md
+controls:
+  - id: LLM-24
+    title: Encode model output for the context it is rendered in
+    severity: critical
+    risk: >-
+      Model output inserted into HTML without encoding is stored or reflected XSS with an extra step.
+      The attacker writes the payload into a document, the model repeats it, the browser runs it.
+    requirement: >-
+      Treat model output exactly like user input. HTML escape before insertion, or render markdown with a
+      sanitizer that allows a fixed set of elements and no raw HTML. Never use innerHTML or
+      dangerouslySetInnerHTML with model output. Apply a strict Content Security Policy to the chat UI.
+    verify:
+      - Grep the frontend for innerHTML, dangerouslySetInnerHTML, and v-html near model output. Expect zero unsanitized uses.
+      - Unit test that a response containing a script tag renders as text.
+      - Check the response headers of the chat page for a CSP without unsafe-inline scripts.
+    references:
+      - https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/
+      - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+
+  - id: LLM-25
+    title: Allowlist hosts for links and images in rendered markdown to block exfiltration
+    severity: critical
+    risk: >-
+      If the UI renders markdown images, an injected instruction can make the model output an image URL
+      with private data in the query string. The browser fetches it automatically and the data leaves
+      without a click.
+    requirement: >-
+      The markdown renderer only renders images from an allowlist of hosts you control, and drops all
+      others. Links to non allowlisted hosts are rendered as plain text or behind a confirmation. Apply the
+      same rule to any rich output channel (Slack, email, Teams cards).
+    verify:
+      - Unit test that an image with a non allowlisted host is removed from rendered output.
+      - Confirm CSP img-src matches the allowlist.
+    references:
+      - https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/
+      - https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/
+
+  - id: LLM-26
+    title: Never pass model output to eval, exec, shell, or a template engine
+    severity: critical
+    risk: >-
+      eval on a model generated expression, subprocess with shell=True, or rendering model text as a Jinja
+      template gives the attacker code execution on your server.
+    requirement: >-
+      Model output never reaches eval, exec, compile, os.system, subprocess with a shell, pickle loads,
+      YAML full loaders, or a server side template engine as a template. If the model must produce
+      structured data, parse JSON with a strict schema. If it must produce code, run it in the sandbox
+      from LLM-22.
+    verify:
+      - Run a static analysis rule (Semgrep or Bandit) for eval, exec, shell=True, and Template(...) with tainted input. Expect zero findings.
+      - Review the JSON parsing path and confirm a schema check follows parsing.
+    references:
+      - https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-27
+    title: Use parameterized queries when model output feeds a database
+    severity: high
+    risk: >-
+      Text to SQL features that execute model written queries directly let anyone who can steer the model
+      read or change any table the connection can reach.
+    requirement: >-
+      Prefer having the model choose from predefined parameterized queries. If free form SQL generation is
+      required, run it on a read only replica with a role limited to approved views, enforce row level
+      security for the user, set a statement timeout, and reject anything other than a single SELECT.
+    verify:
+      - Confirm the database role used for generated queries has SELECT on approved views only.
+      - Unit test that the query gate rejects multiple statements and non SELECT statements.
+    references:
+      - https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-28
+    title: Guard URL fetch tools against SSRF with scheme, host, and resolved IP checks
+    severity: critical
+    risk: >-
+      A browse or fetch tool that takes a model chosen URL is an SSRF primitive. The model can be steered
+      to fetch the cloud metadata service, localhost admin ports, or internal APIs.
+    requirement: >-
+      Allow only http and https. Resolve the hostname and reject if any resolved address is private,
+      loopback, link local, multicast, reserved, or a known metadata address, including IPv4 mapped IPv6.
+      Connect to the vetted IP to avoid DNS rebinding, do not follow redirects without re checking, cap
+      response size and time, and prefer a host allowlist when the use case permits.
+    verify:
+      - Unit test the guard with 127.0.0.1, 10.0.0.1, 169.254.169.254, [::1], and a hostname resolving to a private IP. All must be rejected.
+      - Confirm redirects are either disabled or re validated through the guard.
+    references:
+      - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+      - https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+
+  - id: LLM-29
+    title: Label generated content and keep a human in the loop for high impact answers
+    severity: medium
+    risk: >-
+      Users act on confident wrong answers. In regulated domains a hallucinated policy or figure becomes a
+      compliance or safety issue, not just a quality bug.
+    requirement: >-
+      Label AI generated content in the UI. For defined high impact topics (legal, medical, financial,
+      security decisions), require source citations and route to a human reviewer or show a clear warning.
+      Do not let generated text auto populate records of decision without review.
+    verify:
+      - Confirm the UI labels generated content.
+      - List the defined high impact topics and confirm each has a review or warning path in code.
+    references:
+      - https://genai.owasp.org/llmrisk/llm092025-misinformation/
+      - https://www.nist.gov/itl/ai-risk-management-framework

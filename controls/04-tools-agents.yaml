@@ -1,0 +1,123 @@
+domain: tools-agents
+title: Tool calling and agents
+guide: docs/04-agent-and-tool-security.md
+controls:
+  - id: LLM-17
+    title: Expose tools through an explicit allowlist per feature and per role
+    severity: critical
+    risk: >-
+      Agents built on a generic toolbox end up with every tool in every session. A support chatbot that
+      can call the refund API or the admin user search is one injection away from using it.
+    requirement: >-
+      Each feature declares the exact tools it needs. The tool router rejects any call to a tool not in the
+      allowlist for the current feature and user role, regardless of what the model asked for. Tool lists
+      are reviewed like API permissions.
+    verify:
+      - Unit test the router with a tool name outside the allowlist and confirm it is rejected and logged.
+      - Compare the declared tool list for each feature with the tool permission matrix in templates/tool-permission-matrix.md.
+    references:
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+      - templates/tool-permission-matrix.md
+
+  - id: LLM-18
+    title: Validate every tool call argument against a strict schema before execution
+    severity: high
+    risk: >-
+      Model generated arguments are untrusted input. Free form strings flow into SQL, shell commands, file
+      paths, and URLs. Extra fields slip past handlers that splat kwargs.
+    requirement: >-
+      Define a schema per tool with types, required fields, enums, length limits, and patterns, and reject
+      unknown fields. Validate before the handler runs. Handlers then apply their normal input handling
+      (parameterized queries, path canonicalization, no shell) as if the input came from the internet.
+    verify:
+      - Confirm each registered tool has a schema with additional properties disallowed.
+      - Unit test that a call with an extra field, a wrong type, and an over length string are each rejected.
+    references:
+      - https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-19
+    title: Give each tool its own narrowly scoped credential
+    severity: high
+    risk: >-
+      One API key for all tools means the weakest tool defines the blast radius. A read only search tool
+      that shares a token with the delete endpoint is not read only.
+    requirement: >-
+      Each tool uses a credential limited to the operations it performs, ideally a short lived token
+      exchanged for the end user. Read tools hold read only credentials. Credentials are loaded from a
+      secret store, never placed in the prompt or tool description.
+    verify:
+      - List tool credentials and their scopes and confirm none can perform operations outside the tool's purpose.
+      - Grep prompt templates and tool descriptions for keys and tokens. Expect zero hits.
+    references:
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+      - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+
+  - id: LLM-20
+    title: Require human approval for consequential or irreversible actions, shown with the real arguments
+    severity: critical
+    risk: >-
+      Sending email, moving money, deleting data, changing permissions, and posting publicly cannot be
+      undone. If the model can do them alone, an injected instruction can too.
+    requirement: >-
+      Flag consequential tools in the registry. The router pauses those calls and shows the user the tool
+      name and the exact validated arguments, not a model written summary. Execution only proceeds on an
+      approval tied to that specific call ID. Approvals expire and cannot be replayed.
+    verify:
+      - Unit test that a flagged tool returns approval required and does not execute without a matching approval token.
+      - In staging, trigger a flagged action and confirm the approval screen shows raw arguments.
+    references:
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+      - https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+
+  - id: LLM-21
+    title: Cap agent loop iterations, tool calls, and wall clock time per task
+    severity: high
+    risk: >-
+      Agents that plan and retry can loop for hours, call paid APIs thousands of times, or hammer an
+      internal service. Injection can also be used to force loops deliberately.
+    requirement: >-
+      Set hard limits per task on iterations, total tool calls, calls per tool, tokens, and elapsed time.
+      On hitting a limit, stop, record the reason, and return a clear message. Limits are enforced by the
+      orchestrator, not suggested in the prompt.
+    verify:
+      - Unit test the orchestrator with a stub model that always requests another tool call and confirm it stops at the cap.
+      - Confirm limit breaches are logged with task ID and reason.
+    references:
+      - https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+
+  - id: LLM-22
+    title: Run code execution tools in a disposable sandbox with no network and no secrets
+    severity: critical
+    risk: >-
+      A code interpreter tool is remote code execution by design. Running it in the application container
+      exposes environment variables, the metadata service, and the internal network.
+    requirement: >-
+      Execute model written code only in an isolated sandbox (separate VM, gVisor, Firecracker, or a hosted
+      sandbox) with no outbound network by default, no cloud credentials, read only base image, CPU, memory,
+      and time limits, and a fresh instance per session.
+    verify:
+      - From inside the sandbox, attempt to reach the cloud metadata address and an external host and confirm both fail.
+      - Confirm the sandbox environment has no application secrets by listing environment variables in a test run.
+    references:
+      - https://genai.owasp.org/llmrisk/llm052025-improper-output-handling/
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+
+  - id: LLM-23
+    title: Keep tool descriptions and agent memory free of secrets and treat stored memory as untrusted
+    severity: medium
+    risk: >-
+      Long term memory and scratchpads persist text across sessions. An injection that writes to memory
+      survives the session and fires again later, possibly for another user if memory is shared.
+    requirement: >-
+      Memory is scoped per user and never shared across tenants. Writes to memory go through the same
+      validation as other tool calls, and memory read back into context is treated as untrusted content.
+      Users can view and clear their memory.
+    verify:
+      - Confirm memory storage keys include user and tenant IDs.
+      - Write a test memory as one user and confirm it never appears in another user's context.
+    references:
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+      - https://genai.owasp.org/llmrisk/llm042025-data-and-model-poisoning/

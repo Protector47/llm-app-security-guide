@@ -1,0 +1,31 @@
+feature: support-assistant
+tools:
+  - name: lookup_order
+    roles: [customer, agent]
+    max_calls_per_task: 5
+    schema:
+      type: object
+      required: [order_id]
+      properties:
+        order_id: {type: string, pattern: "ORD-[0-9]{8}"}
+  - name: create_ticket
+    roles: [customer, agent]
+    max_calls_per_task: 1
+    schema:
+      type: object
+      required: [order_id, summary]
+      properties:
+        order_id: {type: string, pattern: "ORD-[0-9]{8}"}
+        summary: {type: string, minLength: 5, maxLength: 500}
+        priority: {type: string, enum: [low, normal, high]}
+  - name: issue_refund
+    roles: [agent]
+    consequential: true
+    max_calls_per_task: 1
+    schema:
+      type: object
+      required: [order_id, amount_cents, reason]
+      properties:
+        order_id: {type: string, pattern: "ORD-[0-9]{8}"}
+        amount_cents: {type: integer, minimum: 1, maximum: 50000}
+        reason: {type: string, enum: [damaged, late, wrong_item]}

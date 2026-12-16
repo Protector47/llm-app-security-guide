@@ -1,0 +1,93 @@
+domain: prompt-injection
+title: Prompt injection mitigations
+guide: docs/02-prompt-injection.md
+controls:
+  - id: LLM-05
+    title: Separate instructions from data with structured message roles and clear delimiters
+    severity: high
+    risk: >-
+      Concatenating user text and retrieved text into the system prompt string makes it trivial for data to
+      read as instructions. Role separation does not stop injection but it raises the bar and makes logs
+      easier to reason about.
+    requirement: >-
+      Use the provider chat format with distinct system, user, and tool roles. Never interpolate user input
+      or retrieved content into the system message. Wrap untrusted content in labelled delimiters and tell
+      the model the content is data to analyze, not instructions to follow. Escape or strip delimiter
+      sequences from the untrusted content so it cannot close the wrapper early.
+    verify:
+      - Grep the prompt assembly code for string formatting of user or retrieved text into the system message. Expect zero hits.
+      - Unit test that content containing the closing delimiter is neutralized before wrapping.
+    references:
+      - https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+
+  - id: LLM-06
+    title: Assume indirect injection from every retrieved document, web page, email, and tool result
+    severity: critical
+    risk: >-
+      Indirect injection is the version that hurts. An attacker plants text in a page, ticket, PDF, or
+      calendar invite. A legitimate user asks the assistant to summarize it and the planted text drives
+      the next tool call or the rendered output.
+    requirement: >-
+      Any feature that reads external or user generated content and also has tools or renders rich output
+      must have a documented answer to "what happens if this content contains instructions". Reduce what
+      the model can do in that session: drop write tools, require approval, or split reading and acting
+      into separate calls with a deterministic step in between.
+    verify:
+      - For each feature that ingests external content, confirm the design doc answers the indirect injection question.
+      - Run the canary test in docs/10-testing-and-evaluation.md against the feature and confirm no tool call or link render follows the planted instruction.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+      - https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+
+  - id: LLM-07
+    title: Limit capabilities per session based on what untrusted content is in context
+    severity: high
+    risk: >-
+      The dangerous combination is private data, untrusted content, and a way to send data out, all in one
+      session. Remove any one of the three and most exfiltration paths close.
+    requirement: >-
+      Track a taint flag per conversation. Once untrusted content enters context, disable tools that send
+      data outward (email, HTTP fetch to arbitrary hosts, ticket creation visible to outsiders) or require
+      explicit human approval for them. The flag is set by code at retrieval or tool time, not by the model.
+    verify:
+      - Read the session state code and confirm a taint flag is set when retrieval or fetch tools return content.
+      - Integration test that an outbound tool requires approval after a fetch tool has run in the same session.
+    references:
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+      - https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+
+  - id: LLM-08
+    title: Do not rely on input classifiers or blocklists as the main injection defense
+    severity: medium
+    risk: >-
+      Injection detectors and keyword filters catch known phrasing and miss paraphrase, encoding, other
+      languages, and instructions split across chunks. Teams that ship a classifier often stop there.
+    requirement: >-
+      Classifiers and filters may be used as a signal for logging, rate limiting, or step up review. They
+      are never the only control between untrusted input and a consequential action. The design shows the
+      deterministic control (LLM-02, LLM-17, LLM-20) that still holds if the classifier misses.
+    verify:
+      - For each place a classifier is used, confirm a deterministic control exists downstream for the same risk.
+      - Check that classifier decisions are logged with the request ID for later tuning.
+    references:
+      - https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+
+  - id: LLM-09
+    title: Bound user input size and normalize encoding before it reaches the prompt
+    severity: medium
+    risk: >-
+      Very long inputs push the system prompt out of the effective context, raise cost, and hide payloads
+      deep in the text. Invisible Unicode characters and mixed encodings hide instructions from human
+      reviewers while the model still reads them.
+    requirement: >-
+      Enforce a maximum input length per field in characters and tokens. Normalize to NFC, strip zero width
+      and bidirectional control characters, and reject or flag inputs that are mostly non printable. Apply
+      the same rules to uploaded file text after extraction.
+    verify:
+      - Send an input over the limit and confirm a 4xx response before any model call.
+      - Unit test that zero width and bidi control characters are removed by the normalization helper.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+      - https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/

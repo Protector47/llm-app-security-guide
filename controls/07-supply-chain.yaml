@@ -1,0 +1,89 @@
+domain: supply-chain
+title: Model and dependency supply chain
+guide: docs/07-supply-chain.md
+controls:
+  - id: LLM-36
+    title: Keep an inventory of models, providers, and versions in use
+    severity: medium
+    risk: >-
+      When a provider deprecates a model, a weight file is found to be tampered, or a vulnerability lands
+      in an inference server, teams cannot answer which features are affected.
+    requirement: >-
+      Maintain a model inventory (an AI bill of materials) listing each model, version or hash, source,
+      license, provider, hosting location, and the features that use it. Pin model versions in config
+      rather than using floating aliases in production.
+    verify:
+      - Confirm the inventory exists and every model referenced in config appears in it.
+      - Grep production config for floating aliases such as "latest". Expect zero hits.
+    references:
+      - https://genai.owasp.org/llmrisk/llm032025-supply-chain/
+      - https://slsa.dev/
+
+  - id: LLM-37
+    title: Load model weights in safetensors or another non executable format, never untrusted pickle
+    severity: critical
+    risk: >-
+      PyTorch .bin, .pt, and .pkl files use pickle, which runs arbitrary code on load. Downloading a model
+      from a public hub and calling torch.load is the same as running a stranger's script.
+    requirement: >-
+      Load third party weights only in safetensors, GGUF, or ONNX formats. If pickle based weights are
+      unavoidable, use torch.load with weights_only=True, scan with a pickle scanner, and load in an
+      isolated environment first. Block pickle loading in production code with a lint rule.
+    verify:
+      - Grep for torch.load without weights_only=True, pickle.load, and joblib.load on downloaded artifacts. Expect zero hits.
+      - List model files in the artifact store and confirm none are pickle based, or each has a scan record.
+    references:
+      - https://huggingface.co/docs/safetensors/index
+      - https://docs.python.org/3/library/pickle.html
+      - https://genai.owasp.org/llmrisk/llm032025-supply-chain/
+
+  - id: LLM-38
+    title: Verify model provenance and integrity before deployment
+    severity: high
+    risk: >-
+      Typosquatted model repos and silently updated weights are real. A model pulled by name at deploy time
+      may not be the one you evaluated.
+    requirement: >-
+      Pull models from approved publishers only, pin by commit or content hash, record the hash in the
+      inventory, and verify it at deploy time. Mirror approved models into an internal artifact store
+      instead of pulling from the public hub in production.
+    verify:
+      - Confirm deployment config references models by hash or immutable revision.
+      - Confirm the deploy pipeline fails if the downloaded artifact hash does not match the inventory.
+    references:
+      - https://genai.owasp.org/llmrisk/llm032025-supply-chain/
+      - https://slsa.dev/
+
+  - id: LLM-39
+    title: Pin and scan LLM framework dependencies and disable remote code features
+    severity: high
+    risk: >-
+      LLM orchestration libraries move fast and have shipped features that execute code from model output
+      or load remote code. trust_remote_code=True runs Python from the model repo.
+    requirement: >-
+      Pin all dependencies with hashes, run software composition analysis in CI, and track advisories for
+      the orchestration framework, vector store client, and inference server. Never set
+      trust_remote_code=True for models outside your own reviewed repos. Disable experimental agents and
+      chains that execute generated code.
+    verify:
+      - Grep for trust_remote_code=True. Expect zero hits outside reviewed internal models.
+      - Confirm the CI pipeline runs a dependency scanner and fails on critical advisories.
+    references:
+      - https://genai.owasp.org/llmrisk/llm032025-supply-chain/
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-40
+    title: Evaluate a model or provider change before it reaches production
+    severity: medium
+    risk: >-
+      Swapping a model or provider changes refusal behavior, tool call formatting, and susceptibility to
+      injection. A change that looks like a cost saving can silently remove a safety property you relied on.
+    requirement: >-
+      Treat model and provider changes as releases. Run the security regression suite (LLM-49) and the
+      functional evals against the new model and compare results before switching traffic.
+    verify:
+      - Check the last model change ticket for attached regression results.
+      - Confirm model config changes go through the same review and pipeline as code.
+    references:
+      - https://genai.owasp.org/llmrisk/llm032025-supply-chain/
+      - https://www.nist.gov/itl/ai-risk-management-framework

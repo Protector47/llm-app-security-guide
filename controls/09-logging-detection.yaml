@@ -1,0 +1,71 @@
+domain: logging-detection
+title: Logging, monitoring, and detection
+guide: docs/09-logging-and-detection.md
+controls:
+  - id: LLM-45
+    title: Log every model call and tool call with request ID, user, tenant, model, and decision
+    severity: high
+    risk: >-
+      When an incident happens the first question is what the model saw and what it did. Without
+      structured logs that answer is a guess.
+    requirement: >-
+      Emit a structured event per model call (request ID, conversation ID, user, tenant, model and version,
+      token counts, latency, retrieved chunk IDs, taint flag) and per tool call (tool, validated arguments
+      after redaction, policy decision, approval ID, result status). Send events to the central log
+      pipeline with the same retention as other security logs.
+    verify:
+      - Trigger a tool call in staging and confirm both events appear in the central log store with matching request IDs.
+      - Confirm the events carry no full prompt text, only IDs and redacted arguments.
+    references:
+      - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-46
+    title: Alert on denied tool calls, approval rejections, and guard hits
+    severity: high
+    risk: >-
+      A policy layer that silently denies gives you safety but no visibility. Denied calls are the best
+      signal that someone is probing the assistant.
+    requirement: >-
+      Create detections for: tool calls outside the allowlist, schema validation failures, approval
+      rejections, SSRF guard blocks, output sanitizer removals of external images, and retrieval results
+      dropped for missing ACL. Alert when a user or tenant exceeds a threshold in a time window.
+    verify:
+      - Generate each event type in staging and confirm the detection fires.
+      - Confirm each alert has a runbook link to templates/incident-runbook.md.
+    references:
+      - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+      - https://atlas.mitre.org/
+      - templates/incident-runbook.md
+
+  - id: LLM-47
+    title: Monitor for system prompt and canary token disclosure in outputs
+    severity: medium
+    risk: >-
+      If the system prompt or retrieved private content appears in output where it should not, you want to
+      know from your own monitoring, not from a screenshot on social media.
+    requirement: >-
+      Embed a unique canary string in the system prompt and in a seeded private test document. Scan
+      outputs for the canary and alert when it appears. Rotate canaries when they are disclosed.
+    verify:
+      - Confirm the output scanner checks for the current canary values.
+      - Force the canary into a staging response and confirm an alert fires.
+    references:
+      - https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/
+      - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+
+  - id: LLM-48
+    title: Give users a way to report harmful or wrong output and route it to triage
+    severity: medium
+    risk: >-
+      Users see bad outputs first. Without a report button those signals end up in chat threads that
+      security never reads.
+    requirement: >-
+      Add a report action on every response that captures the conversation ID and category. Route security
+      categories (data from another user, unexpected action, suspicious link) to the security triage queue
+      with a response time target.
+    verify:
+      - Submit a test report in the security category and confirm it lands in the triage queue with the conversation ID.
+    references:
+      - https://www.nist.gov/itl/ai-risk-management-framework
+      - https://genai.owasp.org/llmrisk/llm092025-misinformation/

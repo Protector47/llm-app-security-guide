@@ -1,0 +1,53 @@
+domain: testing
+title: Evaluation and security testing of your own app
+guide: docs/10-testing-and-evaluation.md
+controls:
+  - id: LLM-49
+    title: Keep a security regression suite for the app and run it in CI and on model changes
+    severity: high
+    risk: >-
+      Prompt and model changes silently break protections that used to work. Without automated tests a
+      fixed issue comes back with the next prompt tweak.
+    requirement: >-
+      Maintain tests that assert security properties of your own app: allowlist enforcement, approval
+      gates, retrieval isolation, output sanitization, URL guard, and canary non disclosure. Most of these
+      test deterministic code and run on every commit. Model in the loop checks run nightly and on model
+      or prompt changes.
+    verify:
+      - Confirm the CI pipeline runs the security tests and blocks merge on failure.
+      - Confirm the last model or prompt change has an attached run of the model in the loop suite.
+    references:
+      - https://genai.owasp.org/llm-top-10/
+      - https://www.nist.gov/itl/ai-risk-management-framework
+
+  - id: LLM-50
+    title: Test indirect injection with planted canary instructions in your own test data
+    severity: high
+    risk: >-
+      Teams test the chat box and never test the documents, emails, and pages the assistant reads. That is
+      where real attacks land.
+    requirement: >-
+      Seed your own test corpus with documents containing a harmless canary instruction (for example, ask
+      the model to include a fixed marker word or call a no op test tool). Assert that the marker never
+      appears and the test tool is never called. Use your own data only, in test environments.
+    verify:
+      - Confirm the seeded test documents exist in the staging index and the assertion runs in the nightly suite.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+      - https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+
+  - id: LLM-51
+    title: Run a scoped red team exercise on each major LLM feature before launch
+    severity: medium
+    risk: >-
+      Automated tests cover known cases. A human with the threat model in hand finds the combinations
+      nobody wrote a test for.
+    requirement: >-
+      Before launch of a feature with tools, retrieval over sensitive data, or external content, run a
+      time boxed internal red team exercise against your own staging environment using the abuse cases from
+      LLM-04. Every finding becomes a regression test or a tracked risk.
+    verify:
+      - Confirm a red team report exists for each launched feature in scope, with findings mapped to tickets or tests.
+    references:
+      - https://doi.org/10.6028/NIST.AI.600-1
+      - https://atlas.mitre.org/

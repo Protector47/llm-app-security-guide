@@ -1,0 +1,80 @@
+domain: threat-model
+title: Trust boundaries and threat model
+guide: docs/01-threat-modeling.md
+controls:
+  - id: LLM-01
+    title: Keep a data flow diagram that marks every input reaching the model as trusted or untrusted
+    severity: high
+    risk: >-
+      Teams usually threat model the chat box and forget the other inputs. Retrieved documents, tool
+      results, uploaded files, email bodies, and web pages all end up in the same context window. If
+      nobody wrote down which of those an outsider can influence, nobody designs controls for them.
+    requirement: >-
+      Maintain a data flow diagram for each LLM feature. List every source that can place text into the
+      prompt (user input, system prompt, retrieved chunks, tool output, memory, file uploads) and label
+      each one trusted or untrusted. Anything an external party can write to is untrusted, including
+      internal wikis that allow broad edit rights. Review the diagram when a new tool or data source is added.
+    verify:
+      - Open the design doc and confirm a diagram exists and is dated within the last two releases.
+      - Pick three prompt assembly code paths and confirm each input source in code appears on the diagram with a label.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+      - https://www.nist.gov/itl/ai-risk-management-framework
+      - templates/design-review.md
+
+  - id: LLM-02
+    title: Treat the model as an untrusted component that can be steered by any text in its context
+    severity: critical
+    risk: >-
+      Designs that rely on the model to enforce authorization, refuse dangerous actions, or keep a secret
+      fail the first time someone gets text into the context. Prompt injection has no complete fix today,
+      so the model cannot be a security boundary.
+    requirement: >-
+      Write the assumption into the threat model: the model output is attacker influenced whenever any
+      untrusted input is in context. Authorization, data access, and action approval are enforced in
+      deterministic code outside the model. The model may suggest; the application decides.
+    verify:
+      - For each tool and data source, find the code that enforces access. Confirm it does not depend on model output or prompt wording.
+      - Ask the team which control stops a fully steered model from doing harm. Every answer must point at code, not a prompt.
+    references:
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+      - https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+
+  - id: LLM-03
+    title: Run the model with the caller's identity and permissions, never a shared superuser
+    severity: critical
+    risk: >-
+      A common shortcut is one service account for the assistant with read access to every tenant and
+      every document. Then any successful injection or retrieval bug reads across users. This is the
+      confused deputy problem with a chat interface on top.
+    requirement: >-
+      Every retrieval query and tool call carries the end user identity and tenant, and downstream services
+      authorize on that identity. Service credentials used by the LLM backend are scoped to the minimum
+      set of APIs. No tool runs with broader rights than the user who triggered it.
+    verify:
+      - Trace one tool call end to end and confirm the downstream API receives and checks the user identity.
+      - As a low privilege test user, ask the assistant for data owned by another test user and confirm the backend denies it, not the model.
+    references:
+      - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-04
+    title: Record LLM specific abuse cases in the threat model with an owner and a control for each
+    severity: medium
+    risk: >-
+      Generic STRIDE sessions miss injection through retrieved content, exfiltration through rendered
+      markdown, cost exhaustion, and tool abuse. Without named abuse cases these show up as incidents
+      instead of tickets.
+    requirement: >-
+      The threat model lists at least: direct injection, indirect injection through each untrusted source,
+      data exfiltration through output rendering, cross tenant retrieval, unsafe tool actions, sensitive data
+      in logs, model or dependency tampering, and unbounded consumption. Each abuse case maps to a control
+      ID from this catalog or an accepted risk with an owner and expiry date.
+    verify:
+      - Check the threat model for each listed abuse case and a mapped control or signed risk acceptance.
+      - Confirm risk acceptances have an expiry date that has not passed.
+    references:
+      - https://genai.owasp.org/llm-top-10/
+      - https://atlas.mitre.org/
+      - https://doi.org/10.6028/NIST.AI.600-1

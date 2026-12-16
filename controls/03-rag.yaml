@@ -1,0 +1,120 @@
+domain: rag
+title: RAG content handling and retrieval authorization
+guide: docs/03-rag-security.md
+controls:
+  - id: LLM-10
+    title: Enforce document ACLs at retrieval time in code, before chunks reach the prompt
+    severity: critical
+    risk: >-
+      The most common RAG data leak is not injection. It is a vector index that ignores permissions, so a
+      user asks the right question and gets a chunk from an HR document they could never open directly.
+    requirement: >-
+      Each chunk stores the tenant ID and the ACL (users or groups) of its source document. The retrieval
+      layer filters on the caller's tenant and groups as part of the query, and again after results return,
+      failing closed when ACL metadata is missing. Do not ask the model to filter.
+    verify:
+      - Unit test the retrieval filter with chunks from two tenants and confirm only the caller's tenant returns.
+      - Confirm a chunk with no ACL metadata is dropped, not returned.
+      - As a test user without access to a seeded document, ask a question only that document answers and confirm it is not cited.
+    references:
+      - https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/
+      - https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/
+
+  - id: LLM-11
+    title: Isolate tenants in the vector store by namespace, collection, or index, not only by metadata filter
+    severity: high
+    risk: >-
+      A single shared index with a tenant_id filter works until a code path forgets the filter. One missing
+      where clause turns into a cross tenant leak across every customer.
+    requirement: >-
+      Use a separate namespace, collection, or index per tenant where the store supports it, selected from
+      the authenticated session. If a shared index is unavoidable, route all queries through one wrapper
+      that injects the tenant filter and block direct client access in code review and with a lint rule.
+    verify:
+      - Grep for direct vector store client calls outside the retrieval wrapper. Expect zero hits.
+      - Confirm the namespace or collection name is derived from the session, not from request parameters.
+    references:
+      - https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/
+      - https://owasp.org/www-project-application-security-verification-standard/
+
+  - id: LLM-12
+    title: Propagate permission changes and deletions to the index within a defined time
+    severity: high
+    risk: >-
+      Documents get unshared and deleted in the source system while their chunks stay in the index for
+      months. Users who lost access can still retrieve the content through the assistant.
+    requirement: >-
+      Define a sync SLA for ACL changes and deletions (for example 15 minutes). Subscribe to change events
+      from the source where possible and run a full reconciliation job on a schedule. Track lag as a metric
+      and alert when it exceeds the SLA.
+    verify:
+      - Remove a test user from a seeded document in the source and confirm retrieval stops returning it within the SLA.
+      - Check the dashboard for an ACL sync lag metric and an alert rule.
+    references:
+      - https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/
+
+  - id: LLM-13
+    title: Control who can write to sources that feed the index
+    severity: high
+    risk: >-
+      If anyone can edit a wiki page or upload a document that the assistant indexes, anyone can plant
+      instructions or false content that other users will see. This is data poisoning through the front door.
+    requirement: >-
+      Inventory every ingestion source with its write population. Sources writable by external parties or
+      the whole company are marked untrusted and their chunks carry a trust label into the prompt. High
+      impact answers (policy, finance, security) only come from sources with restricted write access.
+    verify:
+      - Review the ingestion source inventory and confirm each source has a write population and trust label.
+      - Confirm chunk metadata includes the trust label and the prompt wrapper uses it.
+    references:
+      - https://genai.owasp.org/llmrisk/llm042025-data-and-model-poisoning/
+      - https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/
+
+  - id: LLM-14
+    title: Sanitize documents at ingestion and keep the original for audit
+    severity: medium
+    risk: >-
+      Hidden text in HTML, white on white text in PDFs, comments in office files, and metadata fields carry
+      content that a human reviewer never sees but the model reads.
+    requirement: >-
+      At ingestion, extract visible text only, drop scripts, styles, hidden elements, and document metadata
+      not needed for retrieval, and strip control characters. Store a hash and pointer to the original file
+      so incident responders can see what was indexed.
+    verify:
+      - Ingest a test HTML file with a hidden div and confirm the hidden text is absent from stored chunks.
+      - Confirm each chunk record has a source hash and pointer.
+    references:
+      - https://genai.owasp.org/llmrisk/llm042025-data-and-model-poisoning/
+      - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+
+  - id: LLM-15
+    title: Show users which sources an answer used and link to the original with normal authorization
+    severity: medium
+    risk: >-
+      Without citations users cannot spot answers built on a poisoned or stale document, and reviewers
+      cannot reproduce what the model saw.
+    requirement: >-
+      Return source references with each answer. Links go to the source system, which applies its own
+      authorization on click. Log the chunk IDs used for each response.
+    verify:
+      - Confirm responses include source references and that the response log stores chunk IDs.
+      - Click a citation as a user without access and confirm the source system denies it.
+    references:
+      - https://genai.owasp.org/llmrisk/llm092025-misinformation/
+      - https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/
+
+  - id: LLM-16
+    title: Treat embeddings as sensitive data with the same classification as their source
+    severity: medium
+    risk: >-
+      Embeddings can be partially inverted to recover source text. Teams that would never copy an HR file
+      to a shared bucket happily copy its vectors to a third party index with weak access control.
+    requirement: >-
+      Classify the vector store at the highest classification of any indexed source. Apply the same
+      encryption, access control, retention, and region rules. Delete vectors when the source is deleted.
+    verify:
+      - Check the data inventory entry for the vector store and confirm its classification matches its sources.
+      - Confirm the vector store access policy is limited to the retrieval service identity.
+    references:
+      - https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/
+      - https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/

@@ -1,0 +1,50 @@
+domain: incident-response
+title: Incident response
+guide: docs/11-incident-response.md
+controls:
+  - id: LLM-52
+    title: Have kill switches for tools, features, and providers that work without a deploy
+    severity: high
+    risk: >-
+      When an assistant starts taking bad actions, a code deploy is too slow. Teams need to turn off a tool
+      or a whole feature in minutes.
+    requirement: >-
+      Feature flags can disable each tool, each LLM feature, and each provider independently. On call
+      engineers have access and the switches are tested quarterly.
+    verify:
+      - Flip the flag for one tool in staging and confirm calls are refused within a minute.
+      - Confirm the last quarterly test date is recorded.
+    references:
+      - templates/incident-runbook.md
+      - https://www.nist.gov/itl/ai-risk-management-framework
+
+  - id: LLM-53
+    title: Keep an LLM incident runbook covering injection, data exposure, and cost abuse
+    severity: medium
+    risk: >-
+      Generic incident runbooks do not say how to find which conversations saw a poisoned document or how
+      to purge it from the index.
+    requirement: >-
+      The runbook covers triage questions, log queries by request and chunk ID, how to quarantine a source
+      document and purge its chunks, how to rotate provider keys, how to notify affected users, and how to
+      add a regression test. Start from templates/incident-runbook.md.
+    verify:
+      - Confirm the runbook exists, names an owner, and was exercised in a tabletop within the last year.
+    references:
+      - templates/incident-runbook.md
+      - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+
+  - id: LLM-54
+    title: Be able to quarantine a source document and purge its chunks from every index quickly
+    severity: high
+    risk: >-
+      A poisoned or mis-shared document keeps causing harm until every copy of its chunks is gone, including
+      caches and replicas.
+    requirement: >-
+      Provide a tool that, given a source ID, removes all chunks from every index and cache, blocks
+      re-ingestion until cleared, and reports the conversations that retrieved it in the last 30 days.
+    verify:
+      - Quarantine a seeded test document in staging and confirm retrieval no longer returns it and re-ingestion is blocked.
+    references:
+      - https://genai.owasp.org/llmrisk/llm042025-data-and-model-poisoning/
+      - templates/incident-runbook.md

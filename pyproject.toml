@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llmguardref"
+version = "0.1.0"
+description = "Reference helpers for defensive controls in LLM applications: tool call policy, output sanitizing, SSRF guard, retrieval ACL filter"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Muhammad Asim Shahzad (Protector47)" }]
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6"]
+
+[project.scripts]
+llmguardref-policy = "llmguardref.tool_policy:main"
+llmguardref-catalog = "llmguardref.catalog:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["UP038"]
